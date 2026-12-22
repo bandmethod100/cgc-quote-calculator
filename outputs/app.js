@@ -363,15 +363,25 @@ function buildAuthSession(authData, email) {
 }
 
 function saveAuthSession(session) {
-  localStorage.setItem(STORAGE_KEYS.authSession, JSON.stringify(session));
+  sessionStorage.setItem(STORAGE_KEYS.authSession, JSON.stringify(session));
+}
+
+function loadAuthSession() {
+  localStorage.removeItem(STORAGE_KEYS.authSession); // Older versions kept the sign-in after the browser closed.
+  try {
+    return JSON.parse(sessionStorage.getItem(STORAGE_KEYS.authSession) || "null");
+  } catch {
+    return null;
+  }
 }
 
 function clearAuthSession() {
+  sessionStorage.removeItem(STORAGE_KEYS.authSession);
   localStorage.removeItem(STORAGE_KEYS.authSession);
 }
 
 function getAuthSession() {
-  const session = load(STORAGE_KEYS.authSession, null);
+  const session = loadAuthSession();
   return session?.date === todayLoginKey() ? session : null;
 }
 
@@ -421,7 +431,7 @@ async function refreshFirebaseSession(session) {
 }
 
 async function getFirebaseIdToken() {
-  const existingSession = load(STORAGE_KEYS.authSession, null);
+  const existingSession = loadAuthSession();
   if (!existingSession?.idToken || existingSession.date !== todayLoginKey()) {
     throw new Error("Firebase login required.");
   }
@@ -736,12 +746,21 @@ async function saveFirebasePricingState(payload) {
   return response.json();
 }
 
-async function saveServerPricingState(payload) {
+async function saveServerPricingState(payload, askForPin = true) {
+  const pinKey = "cgc-quote-calculator.serverPin";
   const response = await fetch("/api/pricing-state", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Quote-Pin": sessionStorage.getItem(pinKey) || "" },
     body: JSON.stringify(payload)
   });
+  if (response.status === 401) {
+    sessionStorage.removeItem(pinKey);
+    const pin = askForPin ? window.prompt("Enter the office PIN to save shared prices.") : "";
+    if (pin) {
+      sessionStorage.setItem(pinKey, pin);
+      return saveServerPricingState(payload, false);
+    }
+  }
   if (!response.ok) {
     throw new Error("Server pricing state could not be saved.");
   }
@@ -771,18 +790,6 @@ async function loadSharedPricingState() {
       if (response.ok) {
         state = await response.json();
         source = "server";
-      }
-    } catch {
-      state = null;
-    }
-  }
-
-  if (!state) {
-    try {
-      const response = await fetch("pricing-state.json", { cache: "no-store" });
-      if (response.ok) {
-        state = await response.json();
-        source = "static";
       }
     } catch {
       state = null;
@@ -822,9 +829,6 @@ async function loadSharedPricingState() {
   }
 
   render();
-  if (source === "static" && firebaseWasEmpty) {
-    await saveSharedPricingState();
-  }
 }
 
 function queueSharedPricingSave() {

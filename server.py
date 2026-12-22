@@ -1,15 +1,20 @@
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import hmac
 import json
 import os
 import shutil
 import sys
+import time
 from urllib.parse import urlparse
 
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUTPUTS = os.path.join(ROOT, "outputs")
-STATE_FILE = os.path.join(OUTPUTS, "pricing-state.json")
-BACKUP_STATE_FILE = os.path.join(OUTPUTS, "pricing-state.backup.json")
+# Prices and the save PIN live outside outputs/, which GitHub Pages publishes.
+DATA = os.path.join(ROOT, "data")
+STATE_FILE = os.path.join(DATA, "pricing-state.json")
+BACKUP_STATE_FILE = os.path.join(DATA, "pricing-state.backup.json")
+PIN_FILE = os.path.join(DATA, "server-pin.txt")
 
 
 class QuoteCalculatorHandler(SimpleHTTPRequestHandler):
@@ -31,6 +36,17 @@ class QuoteCalculatorHandler(SimpleHTTPRequestHandler):
             self.send_error(404)
             return
 
+        expected = save_pin()
+        if not expected:
+            self.send_error(503, "Saving is off until data/server-pin.txt holds a PIN of at least 4 digits")
+            return
+        given = self.headers.get("X-Quote-Pin", "")
+        if not hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8")):
+            time.sleep(1)  # shortcut: slows guessing on the office network; no lockout.
+            print("Refused a pricing save with a wrong PIN from", self.client_address[0])
+            self.send_error(401, "Wrong PIN")
+            return
+
         length = int(self.headers.get("Content-Length", "0") or "0")
         raw_body = self.rfile.read(length)
 
@@ -41,6 +57,7 @@ class QuoteCalculatorHandler(SimpleHTTPRequestHandler):
             return
 
         write_state(payload)
+        print("Shared prices saved from", self.client_address[0])
         self.send_json({"ok": True})
 
     def send_json(self, payload):
@@ -50,6 +67,15 @@ class QuoteCalculatorHandler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+
+def save_pin():
+    try:
+        with open(PIN_FILE, "r", encoding="utf-8") as handle:
+            pin = handle.read().strip()
+    except OSError:
+        return ""
+    return pin if len(pin) >= 4 else ""
 
 
 def read_state():
