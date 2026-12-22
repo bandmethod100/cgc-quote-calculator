@@ -364,10 +364,13 @@
 
         <div class="fixed-form-body">
           <section class="dialog-section" id="fixedRepairSelectSection" hidden>
-            <label><span>Select repair to edit</span><select id="fixedRepairSelect"></select></label>
+            <div class="form-grid">
+              <label><span>Select model</span><select id="fixedRepairModelSelect"></select></label>
+              <label><span>Select item</span><select id="fixedRepairSelect" disabled></select></label>
+            </div>
           </section>
 
-          <section class="dialog-section">
+          <section class="dialog-section" data-fixed-editor>
             <h3>Part details</h3>
             <div class="form-grid">
               <label><span>Model number</span><input id="fixedModelInput" type="text" required placeholder="793F"></label>
@@ -377,7 +380,7 @@
             </div>
           </section>
 
-          <section class="dialog-section repair-area-picker">
+          <section class="dialog-section repair-area-picker" data-fixed-editor>
             <h3>Repair areas &amp; sell prices</h3>
             <div class="area-columns" aria-hidden="true"><span>Repair area</span><span>Sell price</span></div>
             <div class="repair-area-list">
@@ -430,6 +433,6 @@
       </tr>
     </template>
 
-    <script src="app.js?v=20261223-01"></script>
+    <script src="app.js?v=20261119-04"></script>
   </body>
 </html>

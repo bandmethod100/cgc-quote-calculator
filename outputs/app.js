@@ -277,6 +277,7 @@ const els = {
   fixedRepairDialogTitle: document.querySelector("#fixedRepairDialogTitle"),
   saveFixedRepair: document.querySelector("#saveFixedRepair"),
   fixedRepairSelectSection: document.querySelector("#fixedRepairSelectSection"),
+  fixedRepairModelSelect: document.querySelector("#fixedRepairModelSelect"),
   fixedRepairSelect: document.querySelector("#fixedRepairSelect"),
   closeFixedRepairForm: document.querySelector("#closeFixedRepairForm"),
   cancelFixedRepairForm: document.querySelector("#cancelFixedRepairForm"),
@@ -1758,21 +1759,34 @@ function fixedRepairEditGroups() {
     });
 }
 
+function populateFixedRepairModels() {
+  const models = [...new Set(fixedRepairEditGroups().map((group) => group.model.trim().toUpperCase()))];
+  els.fixedRepairModelSelect.replaceChildren(new Option("Choose model...", ""), ...models.map((model) => new Option(model, model)));
+  populateFixedRepairSelect();
+}
+
 function populateFixedRepairSelect() {
-  const groups = fixedRepairEditGroups();
+  const model = els.fixedRepairModelSelect.value;
+  const groups = fixedRepairEditGroups().filter((group) => group.model.trim().toUpperCase() === model);
   const methodCountsByPart = groups.reduce((counts, group) => {
     const key = `${group.model}|${group.item}`.toLowerCase();
     counts.set(key, (counts.get(key) || 0) + 1);
     return counts;
   }, new Map());
   els.fixedRepairSelect.innerHTML = `
-    <option value="">Select a fixed repair...</option>
+    <option value="">${model ? "Choose item..." : "Choose a model first"}</option>
     ${groups.map((group) => {
       const partKey = `${group.model}|${group.item}`.toLowerCase();
-      const label = methodCountsByPart.get(partKey) > 1 ? `${group.model} ${group.item} - ${group.method}` : `${group.model} ${group.item}`;
+      const label = methodCountsByPart.get(partKey) > 1 ? `${group.item} - ${group.method}` : group.item;
       return `<option value="${escapeHtml(group.id)}">${escapeHtml(label)}</option>`;
     }).join("")}
   `;
+  els.fixedRepairSelect.disabled = !groups.length;
+}
+
+function showFixedRepairEditor(visible) {
+  els.fixedRepairForm.querySelectorAll("[data-fixed-editor]").forEach((section) => { section.hidden = !visible; });
+  els.saveFixedRepair.disabled = !visible;
 }
 
 function clearFixedRepairFields() {
@@ -1848,14 +1862,15 @@ function openFixedRepairForm(item = null, showSelector = false) {
   els.saveFixedRepair.textContent = showSelector || item ? "Save changes" : "Save fixed repair";
 
   if (showSelector) {
-    populateFixedRepairSelect();
+    populateFixedRepairModels();
   }
   if (item) {
     fillFixedRepairForm(fixedRepairGroupFromItem(item));
   }
 
+  showFixedRepairEditor(!showSelector || Boolean(item));
   els.fixedRepairDialog.showModal();
-  (showSelector ? els.fixedRepairSelect : els.fixedModelInput).focus();
+  (showSelector ? els.fixedRepairModelSelect : els.fixedModelInput).focus();
 }
 
 function closeFixedRepairForm() {
@@ -3493,9 +3508,15 @@ els.fixedOtherAreaList.addEventListener("click", (event) => {
   if (!button) return;
   button.closest("[data-fixed-other-row]")?.remove();
 });
+els.fixedRepairModelSelect.addEventListener("change", () => {
+  fillFixedRepairForm(null);
+  populateFixedRepairSelect();
+  showFixedRepairEditor(false);
+});
 els.fixedRepairSelect.addEventListener("change", () => {
   const group = fixedRepairEditGroups().find((fixedGroup) => fixedGroup.id === els.fixedRepairSelect.value);
   fillFixedRepairForm(group || null);
+  showFixedRepairEditor(Boolean(group));
 });
 els.partSearch.addEventListener("input", renderParts);
 els.fixedSearch.addEventListener("input", renderFixedItems);
